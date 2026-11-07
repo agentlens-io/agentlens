@@ -166,6 +166,39 @@ tool is allowed iff *every* scope it requires is granted (AND semantics);
 unmapped tools are allowed unless you set `default_required`. `"*"` in the
 granted authority is a super-scope that allows everything.
 
+### Policies on paths — stop *this call*, not the whole tool (v0.12.0+)
+
+`AuthorityPolicy` draws the line at the *tool*. The real risk is often *which
+call*: not `bash`, but `rm -rf`; not `refund`, but a refund over a limit.
+`PathPolicy` moves the unit of control to the **path** = tool + arguments. Each
+call is an authorization request resolved deterministically to allow / deny /
+require(scopes), blocked by the same `block_on_critical` gate.
+
+```python
+from agentlens import AuditedAnthropic, PathPolicy, PathRule, Provenance
+
+client = AuditedAnthropic(
+    log_path="./audit.jsonl",
+    block_on_critical=True,
+    provenance=Provenance(agent_id="deploy-bot", authority=["repo:read"]),
+    path_policy=PathPolicy(rules=[
+        PathRule(tool="bash",       where={"command": "re:rm\\s+-rf"}, action="deny"),
+        PathRule(tool="write_file", where={"path": "/etc/*"},          require=["infra:write"]),
+        PathRule(tool="refund",     where={"amount": ">=500"},         action="deny"),
+        PathRule(tool="web_*",      where={"url": "https://docs.*"},   action="allow"),
+    ], default="allow"),
+)
+# rm -rf is denied; a /etc write needs infra:write; a refund >= 500 is denied.
+```
+
+Each `where` field matches an argument by glob (default), `re:` regex, or a
+numeric comparison (`>=500`). Rules are ordered and **first-match-wins** (put
+`deny` first); `default="deny"` turns the whole policy deny-by-default. The
+decision is an ordinary `Violation`, so it is hash-chained and shown by
+`agentlens view`. Opt-in: no `path_policy` → identical to v0.11. No LLM in the
+evaluator. `PathPolicy` generalizes `Whitelist` and `AuthorityPolicy` into one
+policies-on-paths layer.
+
 ## Log format (JSONL)
 
 ```json

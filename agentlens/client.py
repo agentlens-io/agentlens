@@ -7,6 +7,7 @@ import anthropic
 from .models import ToolUseEvent, ToolResultEvent, PreExecutionBlockedError, normalize_provenance
 from .rules import check, Violation
 from .authority import AuthorityPolicy
+from .path_policy import PathPolicy
 from .whitelist import Whitelist, WhitelistRule
 from .writers.base import BaseWriter
 from .writers.file import FileWriter
@@ -50,6 +51,7 @@ class _AuditCore:
         whitelist: Optional[Whitelist] = None,
         provenance: Optional[dict] = None,
         authority_policy: Optional[AuthorityPolicy] = None,
+        path_policy: Optional[PathPolicy] = None,
     ):
         self._client = client
         self._writer = writer
@@ -59,6 +61,7 @@ class _AuditCore:
         self._whitelist = whitelist
         self._provenance = provenance or {}
         self._authority_policy = authority_policy
+        self._path_policy = path_policy
 
     def _capture_tool_results(self, kwargs: dict) -> None:
         """Capture tool_result blocks from inbound messages (post-execution facts)."""
@@ -103,6 +106,11 @@ class _AuditCore:
             # Authority enforcement (Layer B): block tools outside the granted scope
             if self._authority_policy is not None:
                 all_violations = all_violations + self._authority_policy.check(event)
+
+            # Policies on paths (tool + arguments). Appended like authority, so it
+            # flows through the same whitelist/gate/hash-chain downstream.
+            if self._path_policy is not None:
+                all_violations = all_violations + self._path_policy.check(event)
 
             # Apply whitelist: partition into active vs suppressed
             if self._whitelist and all_violations:
@@ -367,6 +375,7 @@ class AuditedAnthropic:
         whitelist: Optional[Whitelist] = None,
         provenance: Any = None,
         authority_policy: Optional[AuthorityPolicy] = None,
+        path_policy: Optional[PathPolicy] = None,
         **anthropic_kwargs,
     ):
         self._client = anthropic.Anthropic(**anthropic_kwargs)
@@ -389,6 +398,7 @@ class AuditedAnthropic:
             whitelist=whitelist,
             provenance=normalize_provenance(provenance),
             authority_policy=authority_policy,
+            path_policy=path_policy,
         )
 
 
@@ -425,6 +435,7 @@ class AsyncAuditedAnthropic:
         whitelist: Optional[Whitelist] = None,
         provenance: Any = None,
         authority_policy: Optional[AuthorityPolicy] = None,
+        path_policy: Optional[PathPolicy] = None,
         **anthropic_kwargs,
     ):
         self._client = anthropic.AsyncAnthropic(**anthropic_kwargs)
@@ -447,4 +458,5 @@ class AsyncAuditedAnthropic:
             whitelist=whitelist,
             provenance=normalize_provenance(provenance),
             authority_policy=authority_policy,
+            path_policy=path_policy,
         )

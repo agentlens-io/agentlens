@@ -3,6 +3,39 @@
 All notable changes to `agentlens-io` are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.12.0] — policies-on-paths
+
+- `PathPolicy` / `PathRule`: per-tool-call policy on the *path*
+  (tool name + argument/resource patterns), evaluated deterministically at the
+  pre-execution gate. Rules match on glob / regex / numeric-comparison over tool
+  arguments and resolve to allow / deny / require(scopes).
+- First-match-wins (ordered, firewall-style). `default="allow"` (opt-in) or
+  `default="deny"` (deny-by-default once your path map is complete).
+- A `deny` or an unmet `require` raises a **critical** `Violation`, blocked by
+  the same `block_on_critical` gate as the danger rules and `AuthorityPolicy`.
+- The decision is a normal `Violation`, so it flows through the existing
+  whitelist, pre-execution gate, hash chain and callbacks unchanged.
+- Opt-in: no `path_policy` → behaviour identical to v0.11. `PathPolicy`
+  generalizes `Whitelist` (suppression on paths) and `AuthorityPolicy`
+  (scopes on tools) into one policies-on-paths layer. No LLM in the evaluator.
+
+## [0.11.0] — authority enforcement
+
+- `AuthorityPolicy`: a tool whose required scopes are not all present in the
+  event's `provenance.authority` raises a critical `Violation`, blocked by the
+  same `block_on_critical` gate. Record (v0.10) → enforce (v0.11).
+- Opt-in (no policy → identical to v0.10). AND semantics over granted scopes;
+  `"*"` in granted authority is a super-scope; `default_required` enables
+  deny-by-default for unmapped tools.
+
+## [0.10.0] — provenance
+
+- `Provenance` (`agent_id` / `principal` / `authority` / `run_id` /
+  `parent_run_id`) stamped onto every event and covered by the hash chain, so a
+  reader can prove *who* caused an action and *under what authority*.
+- `Provenance.from_env()` reads identity from `AGENTLENS_*` env vars for
+  hosted/CI agents. Recording only — enforcement arrives in v0.11.
+
 ## [0.9.0] — streaming support
 
 - `messages.stream()` is now wrapped on both the sync (`AuditedAnthropic`) and
