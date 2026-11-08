@@ -199,6 +199,32 @@ decision is an ordinary `Violation`, so it is hash-chained and shown by
 evaluator. `PathPolicy` generalizes `Whitelist` and `AuthorityPolicy` into one
 policies-on-paths layer.
 
+### Out-of-process enforcement — the broker (v0.13.0+, phase 1)
+
+Layers B above run *inside* the agent, so they are a seatbelt for a cooperative
+agent — an adversarial or hijacked agent can simply not wire them in. To enforce
+at a boundary the agent cannot bypass, run the **same** policy in a separate
+process: the `Broker`. The agent asks "may this call proceed?"; it cannot take.
+
+```python
+from agentlens import Broker, PathPolicy, PathRule
+from agentlens.broker import serve_unix
+
+broker = Broker(
+    path_policy=PathPolicy(rules=[
+        PathRule(tool="bash", where={"command": "re:rm\\s+-rf"}, action="deny"),
+    ]),
+    log_path="./broker_audit.jsonl",   # decisions are hash-chained
+)
+serve_unix(broker, "/tmp/agentlens.sock")
+```
+
+Unlike the in-process logger (fail-open), the broker **fails closed**: if policy
+can't be evaluated — or the tamper-evident write fails — the answer is *deny*.
+Phase 1 is the decision point (allow/deny); credential minting and a tool-call
+gateway are on the roadmap in [`docs/layer-c-broker.md`](docs/layer-c-broker.md),
+which is also honest about what a broker can and cannot stop.
+
 ## Log format (JSONL)
 
 ```json

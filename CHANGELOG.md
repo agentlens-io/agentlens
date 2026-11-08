@@ -3,6 +3,21 @@
 All notable changes to `agentlens-io` are documented here.
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.13.0] — Layer C broker (out-of-process enforcement, phase 1)
+
+- `Broker`: an out-of-process decision point that answers "may this tool call
+  proceed?" using the **same** `PathPolicy` / `AuthorityPolicy` as in-process
+  Layer B, but at a boundary the agent cannot bypass (the agent asks; it cannot
+  take). Phase 1 returns allow/deny only — credential minting and the tool-call
+  gateway are later phases (see `docs/layer-c-broker.md`).
+- **Fails CLOSED** — the inverse of the fail-open in-process logger. If policy
+  cannot be evaluated, or the hash-chained decision write fails, the answer is
+  *deny*. Decisions are written (hash chain) before the answer is returned.
+- `serve_unix(broker, socket_path)` serves a tiny JSON-line protocol over a Unix
+  stream socket; `handle_request()` is the pure, socket-free core.
+- Reuses `ToolUseEvent`, `Violation`, the writers and the hash chain unchanged —
+  Layer C is a *relocation* of the Layer B evaluator to a boundary, not a rewrite.
+
 ## [0.12.0] — policies-on-paths
 
 - `PathPolicy` / `PathRule`: per-tool-call policy on the *path*
